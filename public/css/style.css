@@ -813,3 +813,57 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     color: white;
     cursor: pointer;
 }
+
+/* =================================
+   PASSWORD VISIBILITY TOGGLE
+================================= */
+
+.password-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.password-wrapper input {
+    width: 100%;
+    padding-right: 50px;
+}
+
+.password-wrapper .toggle-password {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    margin: 0;
+    padding: 5px;
+    background: transparent;
+    color: #A1A1AA;
+    border: none;
+    box-shadow: none;
+    font-size: 18px;
+    cursor: pointer;
+    z-index: 10;
+    pointer-events: auto;
+}
+
+.password-wrapper .toggle-password:hover {
+    color: #22D3EE;
+    background: transparent;
+    box-shadow: none;
+    transform: translateY(-50%);
+}
+
+/* Slash over eye when password is visible */
+.toggle-password.password-visible {
+    position: absolute;
+}
+
+.toggle-password.password-visible::after {
+    content: "";
+    position: absolute;
+    width: 24px;
+    height: 2px;
+    background-color: #A1A1AA;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(45deg);
+}

@@ -25,12 +25,22 @@
                 required
             >
 
-            <input
-                type="password"
-                name="password"
-                placeholder="Password"
-                required
-            >
+<div class="password-wrapper">
+    <input
+        type="password"
+        name="password"
+        placeholder="Password"
+        id="registerPassword"
+        required
+    >
+
+    <button
+        type="button"
+        class="toggle-password"
+        onclick="togglePassword('registerPassword', this)"
+        aria-label="Show password"
+    >👁</button>
+</div>
 
             <button type="submit">Create Account</button>
 
@@ -39,6 +49,8 @@
         <p>Already have an account? <a href="/login">Login here</a></p>
 
     </div>
+
+<script src="/js/password-toggle.js"></script>
 
 </body>
 </html>
