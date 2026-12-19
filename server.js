@@ -2,13 +2,13 @@
 require('dotenv').config();
 
 const express = require('express');
-const { connectDB, sql } = require('./config/db');
+const { connectDB, db } = require('./config/db');
 const bcrypt = require('bcrypt');
 const session = require('express-session');
 const { csrfSync } = require('csrf-sync');
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 // Configure CSRF protection
 const { csrfSynchronisedProtection, generateToken } = csrfSync({
@@ -63,7 +63,6 @@ app.post('/register', async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        // Check that both fields are provided
         if (!email || !password) {
             return res.status(400).send('Please enter both email and password.');
         }
@@ -73,24 +72,23 @@ app.post('/register', async (req, res) => {
         }
 
         // Check whether the email already exists
-        const existingUser = await sql.query`
-            SELECT Email
-            FROM Users
-            WHERE Email = ${email}
-        `;
+        const [existingUsers] = await db.execute(
+            'SELECT Email FROM Users WHERE Email = ?',
+            [email]
+        );
 
-        if (existingUser.recordset.length > 0) {
+        if (existingUsers.length > 0) {
             return res.status(409).send('This email is already registered.');
         }
 
         // Hash the password
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        // Insert the new user into SQL Server
-        await sql.query`
-            INSERT INTO Users (Email, PasswordHash)
-            VALUES (${email}, ${hashedPassword})
-        `;
+        // Insert the new user into MySQL
+        await db.execute(
+            'INSERT INTO Users (Email, PasswordHash) VALUES (?, ?)',
+            [email, hashedPassword]
+        );
 
         res.redirect('/login');
 
@@ -106,17 +104,16 @@ app.post('/login', async (req, res) => {
         const { email, password } = req.body;
 
         // Find the registered user
-        const result = await sql.query`
-            SELECT UserID, Email, PasswordHash
-            FROM Users
-            WHERE Email = ${email}
-        `;
+        const [users] = await db.execute(
+            'SELECT UserID, Email, PasswordHash FROM Users WHERE Email = ?',
+            [email]
+        );
 
-        if (result.recordset.length === 0) {
+        if (users.length === 0) {
             return res.status(401).send('Invalid email or password.');
         }
 
-        const user = result.recordset[0];
+        const user = users[0];
 
         // Compare entered password with stored hash
         const passwordMatch = await bcrypt.compare(
@@ -128,23 +125,23 @@ app.post('/login', async (req, res) => {
             return res.status(401).send('Invalid email or password.');
         }
 
-req.session.regenerate((err) => {
-    if (err) {
-        console.error('Session regeneration error:', err);
-        return res.status(500).send('Login failed. Please try again.');
-    }
+        req.session.regenerate((err) => {
+            if (err) {
+                console.error('Session regeneration error:', err);
+                return res.status(500).send('Login failed. Please try again.');
+            }
 
-    req.session.userId = user.UserID;
+            req.session.userId = user.UserID;
 
-    req.session.save((err) => {
-        if (err) {
-            console.error('Session save error:', err);
-            return res.status(500).send('Login failed. Please try again.');
-        }
+            req.session.save((err) => {
+                if (err) {
+                    console.error('Session save error:', err);
+                    return res.status(500).send('Login failed. Please try again.');
+                }
 
-        res.redirect('/dashboard');
-    });
-});
+                res.redirect('/dashboard');
+            });
+        });
 
     } catch (err) {
         console.error('Login error:', err);
@@ -155,63 +152,68 @@ req.session.regenerate((err) => {
 // Display Dashboard with expense summaries
 app.get('/dashboard', async (req, res) => {
     try {
-        // Check whether the user is logged in
         if (!req.session.userId) {
             return res.redirect('/login');
         }
 
         // Calculate total expenses
-        const totalResult = await sql.query`
-            SELECT SUM(Amount) AS TotalExpenses
-            FROM Expenses
-            WHERE UserID = ${req.session.userId}
-        `;
+        const [totalResult] = await db.execute(
+            `SELECT SUM(Amount) AS TotalExpenses
+             FROM Expenses
+             WHERE UserID = ?`,
+            [req.session.userId]
+        );
 
         // Calculate expenses for the current month
-        const monthlyResult = await sql.query`
-            SELECT SUM(Amount) AS MonthlyExpenses
-            FROM Expenses
-            WHERE UserID = ${req.session.userId}
-            AND MONTH(ExpenseDate) = MONTH(GETDATE())
-            AND YEAR(ExpenseDate) = YEAR(GETDATE())
-        `;
+        const [monthlyResult] = await db.execute(
+            `SELECT SUM(Amount) AS MonthlyExpenses
+             FROM Expenses
+             WHERE UserID = ?
+             AND MONTH(ExpenseDate) = MONTH(CURDATE())
+             AND YEAR(ExpenseDate) = YEAR(CURDATE())`,
+            [req.session.userId]
+        );
 
         // Retrieve the user's budget for the current month
-        const budgetResult = await sql.query`
-            SELECT MonthlyLimit
-            FROM Budgets
-            WHERE UserID = ${req.session.userId}
-            AND BudgetMonth = MONTH(GETDATE())
-            AND BudgetYear = YEAR(GETDATE())
-        `;
+        const [budgetResult] = await db.execute(
+            `SELECT MonthlyLimit
+             FROM Budgets
+             WHERE UserID = ?
+             AND BudgetMonth = MONTH(CURDATE())
+             AND BudgetYear = YEAR(CURDATE())`,
+            [req.session.userId]
+        );
 
         // Calculate spending by category for the current month
-        const categoryResult = await sql.query`
-            SELECT Category, SUM(Amount) AS CategoryTotal
-            FROM Expenses
-            WHERE UserID = ${req.session.userId}
-            AND MONTH(ExpenseDate) = MONTH(GETDATE())
-            AND YEAR(ExpenseDate) = YEAR(GETDATE())
-            GROUP BY Category
-            ORDER BY CategoryTotal DESC
-        `;
+        const [categoryResult] = await db.execute(
+            `SELECT Category, SUM(Amount) AS CategoryTotal
+             FROM Expenses
+             WHERE UserID = ?
+             AND MONTH(ExpenseDate) = MONTH(CURDATE())
+             AND YEAR(ExpenseDate) = YEAR(CURDATE())
+             GROUP BY Category
+             ORDER BY CategoryTotal DESC`,
+            [req.session.userId]
+        );
 
         // Retrieve the five most recent expenses
-        const recentResult = await sql.query`
-            SELECT TOP 5 ExpenseID, Title, Amount, Category, ExpenseDate
-            FROM Expenses
-            WHERE UserID = ${req.session.userId}
-            ORDER BY ExpenseDate DESC, ExpenseID DESC
-        `;
+        const [recentResult] = await db.execute(
+            `SELECT ExpenseID, Title, Amount, Category, ExpenseDate
+             FROM Expenses
+             WHERE UserID = ?
+             ORDER BY ExpenseDate DESC, ExpenseID DESC
+             LIMIT 5`,
+            [req.session.userId]
+        );
 
         // Calculate monthly budget
-        const monthlyBudget = budgetResult.recordset.length > 0
-            ? Number(budgetResult.recordset[0].MonthlyLimit)
+        const monthlyBudget = budgetResult.length > 0
+            ? Number(budgetResult[0].MonthlyLimit)
             : 0;
 
         // Calculate monthly expenses
         const monthlyExpensesValue = Number(
-            monthlyResult.recordset[0].MonthlyExpenses || 0
+            monthlyResult[0].MonthlyExpenses || 0
         );
 
         // Calculate monthly budget usage percentage
@@ -221,12 +223,12 @@ app.get('/dashboard', async (req, res) => {
 
         // Display dashboard with calculated values
         res.render('dashboard', {
-            totalExpenses: totalResult.recordset[0].TotalExpenses || 0,
+            totalExpenses: totalResult[0].TotalExpenses || 0,
             monthlyExpenses: monthlyExpensesValue,
             monthlyBudget: monthlyBudget,
             remainingBudget: monthlyBudget - monthlyExpensesValue,
-            categoryData: categoryResult.recordset,
-            recentExpenses: recentResult.recordset,
+            categoryData: categoryResult,
+            recentExpenses: recentResult,
             budgetUsedPercentage: budgetUsedPercentage
         });
 
@@ -239,28 +241,28 @@ app.get('/dashboard', async (req, res) => {
 // Display Categories page
 app.get('/categories', async (req, res) => {
     try {
-        // Check whether the user is logged in
         if (!req.session.userId) {
             return res.redirect('/login');
         }
 
         // Retrieve spending totals and transaction counts by category
-        const categoryResult = await sql.query`
-            SELECT
+        const [categoryResult] = await db.execute(
+            `SELECT
                 Category,
                 SUM(Amount) AS CategoryTotal,
                 COUNT(*) AS TransactionCount
-            FROM Expenses
-            WHERE UserID = ${req.session.userId}
-            AND MONTH(ExpenseDate) = MONTH(GETDATE())
-            AND YEAR(ExpenseDate) = YEAR(GETDATE())
-            GROUP BY Category
-            ORDER BY CategoryTotal DESC
-        `;
+             FROM Expenses
+             WHERE UserID = ?
+             AND MONTH(ExpenseDate) = MONTH(CURDATE())
+             AND YEAR(ExpenseDate) = YEAR(CURDATE())
+             GROUP BY Category
+             ORDER BY CategoryTotal DESC`,
+            [req.session.userId]
+        );
 
         // Display the Categories page
         res.render('categories', {
-            categoryData: categoryResult.recordset
+            categoryData: categoryResult
         });
 
     } catch (err) {
@@ -270,18 +272,12 @@ app.get('/categories', async (req, res) => {
 });
 
 // Display Monthly Budget page
-app.get('/budget', async (req, res) => {
-    try {
-        if (!req.session.userId) {
-            return res.redirect('/login');
-        }
-
-        res.render('budget');
-
-    } catch (err) {
-        console.error('Budget page error:', err);
-        res.status(500).send('Failed to load budget page.');
+app.get('/budget', (req, res) => {
+    if (!req.session.userId) {
+        return res.redirect('/login');
     }
+
+    res.render('budget');
 });
 
 // Save or update monthly budget
@@ -302,34 +298,36 @@ app.post('/budget', async (req, res) => {
         const budgetYear = currentDate.getFullYear();
 
         // Check whether a budget already exists for this month
-        const existingBudget = await sql.query`
-            SELECT BudgetID
-            FROM Budgets
-            WHERE UserID = ${req.session.userId}
-            AND BudgetMonth = ${budgetMonth}
-            AND BudgetYear = ${budgetYear}
-        `;
+        const [existingBudget] = await db.execute(
+            `SELECT BudgetID
+             FROM Budgets
+             WHERE UserID = ?
+             AND BudgetMonth = ?
+             AND BudgetYear = ?`,
+            [req.session.userId, budgetMonth, budgetYear]
+        );
 
-        if (existingBudget.recordset.length > 0) {
+        if (existingBudget.length > 0) {
 
             // Update existing budget
-            await sql.query`
-                UPDATE Budgets
-                SET MonthlyLimit = ${monthlyLimit}
-                WHERE UserID = ${req.session.userId}
-                AND BudgetMonth = ${budgetMonth}
-                AND BudgetYear = ${budgetYear}
-            `;
+            await db.execute(
+                `UPDATE Budgets
+                 SET MonthlyLimit = ?
+                 WHERE UserID = ?
+                 AND BudgetMonth = ?
+                 AND BudgetYear = ?`,
+                [monthlyLimit, req.session.userId, budgetMonth, budgetYear]
+            );
 
         } else {
 
             // Insert new budget
-            await sql.query`
-                INSERT INTO Budgets
-                (UserID, MonthlyLimit, BudgetMonth, BudgetYear)
-                VALUES
-                (${req.session.userId}, ${monthlyLimit}, ${budgetMonth}, ${budgetYear})
-            `;
+            await db.execute(
+                `INSERT INTO Budgets
+                 (UserID, MonthlyLimit, BudgetMonth, BudgetYear)
+                 VALUES (?, ?, ?, ?)`,
+                [req.session.userId, monthlyLimit, budgetMonth, budgetYear]
+            );
         }
 
         res.redirect('/dashboard');
@@ -342,8 +340,6 @@ app.post('/budget', async (req, res) => {
 
 // Display Add Expense page
 app.get('/add-expense', (req, res) => {
-
-    // Check whether the user is logged in
     if (!req.session.userId) {
         return res.redirect('/login');
     }
@@ -354,7 +350,6 @@ app.get('/add-expense', (req, res) => {
 // Handle Add Expense form submission
 app.post('/add-expense', async (req, res) => {
     try {
-        // Check whether the user is logged in
         if (!req.session.userId) {
             return res.redirect('/login');
         }
@@ -376,13 +371,13 @@ app.post('/add-expense', async (req, res) => {
             return res.status(400).send('Please enter an amount between 0.01 and 99,999,999.99.');
         }
 
-        // Insert expense into SQL Server
-        await sql.query`
-            INSERT INTO Expenses
-            (UserID, Title, Amount, Category, ExpenseDate)
-            VALUES
-            (${req.session.userId}, ${title}, ${Number(amount)}, ${category}, ${expenseDate})
-        `;
+        // Insert expense into MySQL
+        await db.execute(
+            `INSERT INTO Expenses
+             (UserID, Title, Amount, Category, ExpenseDate)
+             VALUES (?, ?, ?, ?, ?)`,
+            [req.session.userId, title, Number(amount), category, expenseDate]
+        );
 
         res.redirect('/transactions');
 
@@ -395,22 +390,22 @@ app.post('/add-expense', async (req, res) => {
 // Display Transactions page
 app.get('/transactions', async (req, res) => {
     try {
-        // Check whether the user is logged in
         if (!req.session.userId) {
             return res.redirect('/login');
         }
 
         // Retrieve expenses belonging to the logged-in user
-        const result = await sql.query`
-            SELECT ExpenseID, Title, Amount, Category, ExpenseDate
-            FROM Expenses
-            WHERE UserID = ${req.session.userId}
-            ORDER BY ExpenseDate DESC, ExpenseID DESC
-        `;
+        const [result] = await db.execute(
+            `SELECT ExpenseID, Title, Amount, Category, ExpenseDate
+             FROM Expenses
+             WHERE UserID = ?
+             ORDER BY ExpenseDate DESC, ExpenseID DESC`,
+            [req.session.userId]
+        );
 
         // Display the transactions
         res.render('transactions', {
-            expenses: result.recordset
+            expenses: result
         });
 
     } catch (err) {
@@ -422,7 +417,6 @@ app.get('/transactions', async (req, res) => {
 // Delete an expense
 app.post('/delete-expense/:id', async (req, res) => {
     try {
-        // Check whether the user is logged in
         if (!req.session.userId) {
             return res.redirect('/login');
         }
@@ -434,13 +428,14 @@ app.post('/delete-expense/:id', async (req, res) => {
         }
 
         // Delete only the expense belonging to the logged-in user
-        const result = await sql.query`
-            DELETE FROM Expenses
-            WHERE ExpenseID = ${expenseId}
-            AND UserID = ${req.session.userId}
-        `;
+        const [result] = await db.execute(
+            `DELETE FROM Expenses
+             WHERE ExpenseID = ?
+             AND UserID = ?`,
+            [expenseId, req.session.userId]
+        );
 
-        if (result.rowsAffected[0] === 0) {
+        if (result.affectedRows === 0) {
             return res.status(404).send('Expense not found.');
         }
 
@@ -466,20 +461,21 @@ app.get('/edit-expense/:id', async (req, res) => {
         }
 
         // Retrieve the selected expense
-        const result = await sql.query`
-            SELECT ExpenseID, Title, Amount, Category, ExpenseDate
-            FROM Expenses
-            WHERE ExpenseID = ${expenseId}
-            AND UserID = ${req.session.userId}
-        `;
+        const [result] = await db.execute(
+            `SELECT ExpenseID, Title, Amount, Category, ExpenseDate
+             FROM Expenses
+             WHERE ExpenseID = ?
+             AND UserID = ?`,
+            [expenseId, req.session.userId]
+        );
 
-        if (result.recordset.length === 0) {
+        if (result.length === 0) {
             return res.status(404).send('Expense not found.');
         }
 
         // Pass existing expense details to the EJS page
         res.render('edit-expense', {
-            expense: result.recordset[0]
+            expense: result[0]
         });
 
     } catch (err) {
@@ -516,19 +512,26 @@ app.post('/edit-expense/:id', async (req, res) => {
             return res.status(400).send('Please enter an amount between 0.01 and 99,999,999.99.');
         }
 
-        // Update the expense in SQL Server
-        const result = await sql.query`
-            UPDATE Expenses
-            SET
-                Title = ${title},
-                Amount = ${Number(amount)},
-                Category = ${category},
-                ExpenseDate = ${expenseDate}
-            WHERE ExpenseID = ${expenseId}
-            AND UserID = ${req.session.userId}
-        `;
+        // Update the expense in MySQL
+        const [result] = await db.execute(
+            `UPDATE Expenses
+             SET Title = ?,
+                 Amount = ?,
+                 Category = ?,
+                 ExpenseDate = ?
+             WHERE ExpenseID = ?
+             AND UserID = ?`,
+            [
+                title,
+                Number(amount),
+                category,
+                expenseDate,
+                expenseId,
+                req.session.userId
+            ]
+        );
 
-        if (result.rowsAffected[0] === 0) {
+        if (result.affectedRows === 0) {
             return res.status(404).send('Expense not found.');
         }
 
@@ -542,7 +545,6 @@ app.post('/edit-expense/:id', async (req, res) => {
 
 // Logout user
 app.post('/logout', (req, res) => {
-
     req.session.destroy((err) => {
         if (err) {
             return res.status(500).send('Could not log out.');
@@ -551,7 +553,6 @@ app.post('/logout', (req, res) => {
         res.clearCookie('connect.sid');
         res.redirect('/login');
     });
-
 });
 
 // Start server
@@ -559,7 +560,7 @@ async function startServer() {
     await connectDB();
 
     app.listen(PORT, () => {
-        console.log(`Server running at http://localhost:${PORT}`);
+        console.log(`Server running on port ${PORT}`);
     });
 }
 

@@ -806,3 +806,10 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     }
 
 }
+
+.btn {
+    display: inline-block;
+    text-decoration: none;
+    color: white;
+    cursor: pointer;
+}

@@ -15,17 +15,15 @@
     "express": "^4.21.2",
     "express-session": "^1.18.1",
     "msnodesqlv8": "^6.2.2",
-    "mssql": "^12.7.13"
+    "mssql": "^12.7.13",
+    "mysql2": "^3.27.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
   },
-"overrides": {
+  "overrides": {
     "nodemon": {
-        "minimatch": "^11.0.1"
+      "minimatch": "^11.0.1"
     }
+  }
 }
-
-}
-
-
