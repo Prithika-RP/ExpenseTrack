@@ -8,6 +8,10 @@ const session = require('express-session');
 const { csrfSync } = require('csrf-sync');
 
 const app = express();
+
+// Trust Render's reverse proxy
+app.set('trust proxy', 1);
+
 const PORT = process.env.PORT || 3000;
 
 // Configure CSRF protection
