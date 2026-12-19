@@ -1,0 +1,62 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monthly Budget | ExpenseTrack</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="dashboard-container">
+
+        <aside class="sidebar">
+            <h2>Expense<span>Track</span></h2>
+
+            <nav>
+                <a href="/dashboard">Dashboard</a>
+                <a href="/transactions">Transactions</a>
+                <a href="/categories">Categories</a>
+                <a href="/budget" class="active">Budget</a>
+            </nav>
+
+<form action="/logout" method="POST">
+    <input type="hidden" name="CSRFToken" value="<%= csrfToken %>">
+    <button type="submit" class="logout-link">Logout</button>
+</form>        
+
+</aside>
+
+        <main class="dashboard-main">
+
+            <header class="dashboard-header">
+                <h1>Monthly Budget</h1>
+                <p>Set a spending limit to manage your finances better.</p>
+            </header>
+
+            <section class="dashboard-section">
+                <h2>Set Your Monthly Budget</h2>
+
+                <form action="/budget" method="POST">
+
+                    <input type="hidden" name="CSRFToken" value="<%= csrfToken %>">
+
+                    <input
+                        type="number"
+                        name="monthlyLimit"
+                        placeholder="Monthly Budget (S$)"
+                        min="0.01"
+                        step="0.01"
+                        required
+                    >
+
+                    <button type="submit">Save Budget</button>
+
+                </form>
+            </section>
+
+        </main>
+
+    </div>
+</body>
+</html>

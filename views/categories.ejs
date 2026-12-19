@@ -1,0 +1,187 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Categories | ExpenseTrack</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+    <div class="dashboard-container">
+
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <h2>Expense<span>Track</span></h2>
+
+            <nav>
+                <a href="/dashboard">Dashboard</a>
+                <a href="/transactions">Transactions</a>
+                <a href="/categories" class="active">Categories</a>
+                <a href="/budget">Budget</a>
+            </nav>
+
+<form action="/logout" method="POST">
+    <input type="hidden" name="CSRFToken" value="<%= csrfToken %>">
+    <button type="submit" class="logout-link">Logout</button>
+</form>        
+
+</aside>
+
+        <!-- Main Content -->
+        <main class="dashboard-main">
+
+            <header class="dashboard-header">
+                <h1>Expense Categories</h1>
+                <p>Track how much you're spending across different categories.</p>
+            </header>
+
+            <!-- Category Summary -->
+            <section class="dashboard-section category-section">
+
+                <div class="category-section-header">
+                    <div>
+                        <h2>Spending by Category</h2>
+                        <p>Breakdown of your spending this month.</p>
+                    </div>
+                </div>
+
+                <% 
+                    const totalSpending = categoryData.reduce(
+                        (sum, category) => sum + Number(category.CategoryTotal), 0
+                    );
+                %>
+
+                <% if (categoryData.length > 0) { %>
+
+                    <div class="category-grid">
+
+                        <% categoryData.forEach(category => { 
+
+                            const amount = Number(category.CategoryTotal);
+                            const percentage = totalSpending > 0
+                                ? (amount / totalSpending) * 100
+                                : 0;
+
+                            let categoryIcon = "wallet";
+
+                            switch (category.Category) {
+                                case "Food":
+                                    categoryIcon = "utensils";
+                                    break;
+                                case "Transport":
+                                    categoryIcon = "bus";
+                                    break;
+                                case "Shopping":
+                                    categoryIcon = "shopping-bag";
+                                    break;
+                                case "Education":
+                                    categoryIcon = "graduation-cap";
+                                    break;
+                                case "Entertainment":
+                                    categoryIcon = "film";
+                                    break;
+                                default:
+                                    categoryIcon = "wallet";
+                            }
+                        %>
+
+                            <div class="category-card">
+
+                                <div class="category-card-top">
+
+                                    <div class="category-icon">
+                                        <% if (categoryIcon === "utensils") { %>
+                                            🍽️
+                                        <% } else if (categoryIcon === "bus") { %>
+                                            🚌
+                                        <% } else if (categoryIcon === "shopping-bag") { %>
+                                            🛍️
+                                        <% } else if (categoryIcon === "graduation-cap") { %>
+                                            🎓
+                                        <% } else if (categoryIcon === "film") { %>
+                                            🎬
+                                        <% } else { %>
+                                            💳
+                                        <% } %>
+                                    </div>
+
+                                    <span class="category-percentage">
+                                        <%= percentage.toFixed(1) %>%
+                                    </span>
+
+                                </div>
+
+                                <h3><%= category.Category %></h3>
+
+                                <p class="category-amount">
+                                    S$<%= amount.toFixed(2) %>
+                                </p>
+
+                                <p class="category-count">
+                                    <%= category.TransactionCount %>
+                                    <%= Number(category.TransactionCount) === 1
+                                        ? "transaction"
+                                        : "transactions" %>
+                                </p>
+
+                                <div class="category-progress-bar">
+                                    <div
+                                        class="category-progress-fill"
+                                        style="width: <%= percentage %>%">
+                                    </div>
+                                </div>
+
+                            </div>
+
+                        <% }) %>
+
+                    </div>
+
+                    <!-- Total Spending -->
+                    <div class="category-total">
+
+                        <div>
+                            <p>Total Spending</p>
+                            <span>Across all categories</span>
+                        </div>
+
+                        <h3>
+                            S$<%= totalSpending.toFixed(2) %>
+                        </h3>
+
+                    </div>
+
+                <% } else { %>
+
+                    <div class="category-empty">
+                        <div class="category-empty-icon">📊</div>
+                        <h3>No spending recorded yet</h3>
+                        <p>Your category breakdown will appear here once you add expenses.</p>
+                    </div>
+
+                <% } %>
+
+            </section>
+
+            <!-- Manage Expenses -->
+            <section class="dashboard-section category-manage-section">
+
+                <div>
+                    <h2>Manage Your Expenses</h2>
+                    <p>Want to record another expense?</p>
+                </div>
+
+                <a href="/add-expense" class="add-expense-btn">
+                    + Add New Expense
+                </a>
+
+            </section>
+
+        </main>
+
+    </div>
+
+</body>
+</html>

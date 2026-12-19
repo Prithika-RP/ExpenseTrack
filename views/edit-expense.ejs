@@ -1,0 +1,116 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Edit Expense | ExpenseTrack</title>
+
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+    <div class="dashboard-container">
+
+        <aside class="sidebar">
+            <h2>Expense<span>Track</span></h2>
+
+            <nav>
+                <a href="/dashboard">Dashboard</a>
+                <a href="/transactions" class="active">Transactions</a>
+                <a href="/categories">Categories</a>
+                <a href="/budget">Budget</a>
+            </nav>
+
+<form action="/logout" method="POST">
+    <input type="hidden" name="CSRFToken" value="<%= csrfToken %>">
+    <button type="submit" class="logout-link">Logout</button>
+</form>        
+
+</aside>
+
+        <main class="dashboard-main">
+
+            <header class="dashboard-header">
+                <h1>Edit Expense</h1>
+                <p>Update your expense details below.</p>
+            </header>
+
+            <section class="dashboard-section">
+
+                <h2>Expense Details</h2>
+
+                <form action="/edit-expense/<%= expense.ExpenseID %>" method="POST">
+
+                    <input type="hidden" name="CSRFToken" value="<%= csrfToken %>">
+
+                    <input
+                        type="text"
+                        name="title"
+                        value="<%= expense.Title %>"
+                        placeholder="Expense Title"
+                        required
+                    >
+
+                    <input
+                        type="number"
+                        name="amount"
+                        value="<%= expense.Amount %>"
+                        placeholder="Amount (S$)"
+                        max="99999999.99"
+                        min="0.01"
+                        step="0.01"
+                        required
+                    >
+
+<p id="amount-error" style="color: #ff4d6d; font-size: 13px; display: none;">
+    Amount must be between S$0.01 and S$99,999,999.99.
+</p>
+
+                    <select name="category" required>
+                        <option value="Food" <%= expense.Category === 'Food' ? 'selected' : '' %>>Food</option>
+                        <option value="Transport" <%= expense.Category === 'Transport' ? 'selected' : '' %>>Transport</option>
+                        <option value="Shopping" <%= expense.Category === 'Shopping' ? 'selected' : '' %>>Shopping</option>
+                        <option value="Education" <%= expense.Category === 'Education' ? 'selected' : '' %>>Education</option>
+                        <option value="Entertainment" <%= expense.Category === 'Entertainment' ? 'selected' : '' %>>Entertainment</option>
+                        <option value="Others" <%= expense.Category === 'Others' ? 'selected' : '' %>>Others</option>
+                    </select>
+
+                    <input
+                        type="date"
+                        name="expenseDate"
+                        value="<%= new Date(expense.ExpenseDate).toISOString().split('T')[0] %>"
+                        required
+                    >
+
+                    <button type="submit">Save Changes</button>
+
+                </form>
+
+            </section>
+
+        </main>
+
+    </div>
+
+    <script>
+    const amountInput = document.querySelector('input[name="amount"]');
+    const amountError = document.getElementById('amount-error');
+
+    amountInput.addEventListener('input', function () {
+        const amount = Number(this.value);
+
+        if (this.value !== '' && (amount < 0.01 || amount > 99999999.99)) {
+            amountError.style.display = 'block';
+            this.setCustomValidity('Please enter an amount between 0.01 and 99,999,999.99.');
+        } else {
+            amountError.style.display = 'none';
+            this.setCustomValidity('');
+        }
+    });
+</script>
+
+</body>
+</html>

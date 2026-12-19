@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Account | Expense Tracker</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+    <div class="container">
+
+        <h1>Create Your Account</h1>
+        <p>Start managing your finances today.</p>
+
+        <form action="/register" method="POST">
+
+            <input type="hidden" name="CSRFToken" value="<%= csrfToken %>">
+
+            <input
+                type="email"
+                name="email"
+                placeholder="Email Address"
+                required
+            >
+
+            <input
+                type="password"
+                name="password"
+                placeholder="Password"
+                required
+            >
+
+            <button type="submit">Create Account</button>
+
+        </form>
+
+        <p>Already have an account? <a href="/login">Login here</a></p>
+
+    </div>
+
+</body>
+</html>
