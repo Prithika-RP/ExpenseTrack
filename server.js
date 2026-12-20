@@ -483,6 +483,34 @@ app.post('/notifications/:id/unread', async (req, res) => {
     }
 });
 
+// Delete an individual notification
+app.post('/notifications/:id/delete', async (req, res) => {
+    try {
+        if (!req.session.userId) {
+            return res.redirect('/login');
+        }
+
+        const notificationId = Number(req.params.id);
+
+        if (!Number.isInteger(notificationId) || notificationId <= 0) {
+            return res.status(400).send('Invalid notification ID.');
+        }
+
+        await db.execute(
+            `DELETE FROM BudgetNotifications
+             WHERE NotificationID = ?
+             AND UserID = ?`,
+            [notificationId, req.session.userId]
+        );
+
+        res.redirect('/notifications');
+
+    } catch (err) {
+        console.error('Delete notification error:', err);
+        res.status(500).send('Failed to delete notification.');
+    }
+});
+
 // =========================================
 // MONTHLY BUDGET
 // =========================================
