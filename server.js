@@ -6,7 +6,6 @@ const { connectDB, db } = require('./config/db');
 const bcrypt = require('bcrypt');
 const session = require('express-session');
 const { csrfSync } = require('csrf-sync');
-const { sendBudgetAlert } = require('./config/email');
 
 const app = express();
 
@@ -48,20 +47,48 @@ app.use((req, res, next) => {
     next();
 });
 
+// Make unread notification count available to EJS pages
+app.use(async (req, res, next) => {
+    res.locals.unreadNotificationCount = 0;
+
+    if (!req.session.userId) {
+        return next();
+    }
+
+    try {
+        const [result] = await db.execute(
+            `SELECT COUNT(*) AS UnreadCount
+             FROM BudgetNotifications
+             WHERE UserID = ?
+             AND IsRead = 0`,
+            [req.session.userId]
+        );
+
+        res.locals.unreadNotificationCount = Number(
+            result[0].UnreadCount || 0
+        );
+
+        next();
+
+    } catch (err) {
+        console.error('Unread notification count error:', err);
+        next();
+    }
+});
+
 // =========================================
 // BUDGET ALERT NOTIFICATION FUNCTION
 // =========================================
 
 async function checkBudgetAlerts(userId) {
     try {
-        // Retrieve the user's email and current monthly budget
+        // Retrieve the user's current monthly budget
         const [budgetResult] = await db.execute(
-            `SELECT u.Email, b.MonthlyLimit
-             FROM Users u
-             JOIN Budgets b ON u.UserID = b.UserID
-             WHERE u.UserID = ?
-             AND b.BudgetMonth = MONTH(CURDATE())
-             AND b.BudgetYear = YEAR(CURDATE())`,
+            `SELECT MonthlyLimit
+             FROM Budgets
+             WHERE UserID = ?
+             AND BudgetMonth = MONTH(CURDATE())
+             AND BudgetYear = YEAR(CURDATE())`,
             [userId]
         );
 
@@ -70,14 +97,7 @@ async function checkBudgetAlerts(userId) {
             return;
         }
 
-        const recipientEmail = budgetResult[0].Email;
         const monthlyBudget = Number(budgetResult[0].MonthlyLimit);
-
-        // Validate the recipient email and budget
-        if (!recipientEmail || !recipientEmail.trim()) {
-            console.error(`No registered email found for User ID ${userId}`);
-            return;
-        }
 
         if (!Number.isFinite(monthlyBudget) || monthlyBudget <= 0) {
             return;
@@ -106,55 +126,18 @@ async function checkBudgetAlerts(userId) {
         for (const threshold of thresholds) {
             if (percentage >= threshold) {
 
-                // Record the notification only if it has not been sent
+                // Insert a notification only if it does not already exist
                 const [insertResult] = await db.execute(
                     `INSERT IGNORE INTO BudgetNotifications
-                     (UserID, BudgetMonth, BudgetYear, Threshold)
-                     VALUES (?, MONTH(CURDATE()), YEAR(CURDATE()), ?)`,
+                     (UserID, BudgetMonth, BudgetYear, Threshold, IsRead)
+                     VALUES (?, MONTH(CURDATE()), YEAR(CURDATE()), ?, 0)`,
                     [userId, threshold]
                 );
 
-                // Only send an email for a newly recorded notification
                 if (insertResult.affectedRows > 0) {
-                    try {
-                        await sendBudgetAlert(
-                            recipientEmail,
-                            `ExpenseTrack: ${threshold}% Budget Alert`,
-                            `Hello,
-
-Your monthly spending has reached ${percentage.toFixed(1)}% of your budget.
-
-Monthly Budget: S$${monthlyBudget.toFixed(2)}
-Monthly Expenses: S$${monthlyExpenses.toFixed(2)}
-Remaining Budget: S$${(monthlyBudget - monthlyExpenses).toFixed(2)}
-
-Please review your spending in ExpenseTrack.
-
-Thank you,
-ExpenseTrack Notifications`
-                        );
-
-                        console.log(
-                            `${threshold}% budget alert email sent to ${recipientEmail}`
-                        );
-
-                    } catch (emailError) {
-                        // Remove the record if email delivery fails,
-                        // allowing a later attempt
-                        await db.execute(
-                            `DELETE FROM BudgetNotifications
-                             WHERE UserID = ?
-                             AND BudgetMonth = MONTH(CURDATE())
-                             AND BudgetYear = YEAR(CURDATE())
-                             AND Threshold = ?`,
-                            [userId, threshold]
-                        );
-
-                        console.error(
-                            'Email notification error:',
-                            emailError
-                        );
-                    }
+                    console.log(
+                        `${threshold}% in-app budget notification created for User ID ${userId}`
+                    );
                 }
             }
         }
@@ -413,6 +396,94 @@ app.get('/categories', async (req, res) => {
 });
 
 // =========================================
+// IN-APP NOTIFICATIONS
+// =========================================
+
+// Display the logged-in user's notifications
+app.get('/notifications', async (req, res) => {
+    try {
+        if (!req.session.userId) {
+            return res.redirect('/login');
+        }
+
+        const [notifications] = await db.execute(
+            `SELECT NotificationID, Threshold, BudgetMonth,
+                    BudgetYear, SentAt, IsRead
+             FROM BudgetNotifications
+             WHERE UserID = ?
+             ORDER BY SentAt DESC, NotificationID DESC`,
+            [req.session.userId]
+        );
+
+        res.render('notifications', {
+            notifications: notifications
+        });
+
+    } catch (err) {
+        console.error('Notifications page error:', err);
+        res.status(500).send('Failed to load notifications.');
+    }
+});
+
+// Mark an individual notification as read
+app.post('/notifications/:id/read', async (req, res) => {
+    try {
+        if (!req.session.userId) {
+            return res.redirect('/login');
+        }
+
+        const notificationId = Number(req.params.id);
+
+        if (!Number.isInteger(notificationId) || notificationId <= 0) {
+            return res.status(400).send('Invalid notification ID.');
+        }
+
+        await db.execute(
+            `UPDATE BudgetNotifications
+             SET IsRead = 1
+             WHERE NotificationID = ?
+             AND UserID = ?`,
+            [notificationId, req.session.userId]
+        );
+
+        res.redirect('/notifications');
+
+    } catch (err) {
+        console.error('Mark notification as read error:', err);
+        res.status(500).send('Failed to update notification.');
+    }
+});
+
+// Mark an individual notification as unread
+app.post('/notifications/:id/unread', async (req, res) => {
+    try {
+        if (!req.session.userId) {
+            return res.redirect('/login');
+        }
+
+        const notificationId = Number(req.params.id);
+
+        if (!Number.isInteger(notificationId) || notificationId <= 0) {
+            return res.status(400).send('Invalid notification ID.');
+        }
+
+        await db.execute(
+            `UPDATE BudgetNotifications
+             SET IsRead = 0
+             WHERE NotificationID = ?
+             AND UserID = ?`,
+            [notificationId, req.session.userId]
+        );
+
+        res.redirect('/notifications');
+
+    } catch (err) {
+        console.error('Mark notification as unread error:', err);
+        res.status(500).send('Failed to update notification.');
+    }
+});
+
+// =========================================
 // MONTHLY BUDGET
 // =========================================
 
@@ -475,7 +546,7 @@ app.post('/budget', async (req, res) => {
             );
         }
 
-        // Check whether the updated budget triggers an alert
+        // Check whether the updated budget triggers a notification
         await checkBudgetAlerts(req.session.userId);
 
         res.redirect('/dashboard');
@@ -531,7 +602,7 @@ app.post('/add-expense', async (req, res) => {
             [req.session.userId, title, Number(amount), category, expenseDate]
         );
 
-        // Check whether a budget alert should be sent
+        // Check whether a budget notification should be created
         await checkBudgetAlerts(req.session.userId);
 
         res.redirect('/transactions');
@@ -702,7 +773,7 @@ app.post('/edit-expense/:id', async (req, res) => {
             return res.status(404).send('Expense not found.');
         }
 
-        // Check whether an edited expense triggers a budget alert
+        // Check whether an edited expense triggers a notification
         await checkBudgetAlerts(req.session.userId);
 
         res.redirect('/transactions');

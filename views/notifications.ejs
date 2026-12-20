@@ -1,0 +1,233 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notifications | ExpenseTrack</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0B0B12;
+            color: #F5F5F5;
+            font-family: Arial, sans-serif;
+            padding: 40px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: #FFFFFF;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #A1A1AA;
+            margin-bottom: 30px;
+        }
+
+        .notification-card {
+            background: #151520;
+            border: 1px solid #29293A;
+            border-radius: 12px;
+            padding: 22px;
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .notification-card.unread {
+            border-left: 4px solid #A855F7;
+        }
+
+        .notification-card.read {
+            opacity: 0.65;
+        }
+
+        .notification-info h3 {
+            margin-bottom: 8px;
+            color: #FFFFFF;
+            font-size: 16px;
+        }
+
+        .notification-info p {
+            color: #A1A1AA;
+            font-size: 13px;
+        }
+
+        .notification-status {
+            color: #22D3EE;
+            font-size: 12px;
+            margin-top: 8px;
+        }
+
+        .read-button {
+            background: #A855F7;
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 7px;
+            cursor: pointer;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .read-button:hover {
+            background: #9333EA;
+        }
+
+        .empty-state {
+            background: #151520;
+            border: 1px solid #29293A;
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            color: #A1A1AA;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-bottom: 25px;
+            color: #22D3EE;
+            text-decoration: none;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 20px;
+            }
+
+            .notification-card {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+
+        <a href="/dashboard" class="back-link">
+            ← Back to Dashboard
+        </a>
+
+        <h1>Notifications</h1>
+        <p class="subtitle">Stay updated on your monthly budget.</p>
+
+        <% if (notifications.length === 0) { %>
+
+            <div class="empty-state">
+                <h3>No notifications yet</h3>
+                <p style="margin-top: 10px;">
+                    Your budget alerts will appear here.
+                </p>
+            </div>
+
+        <% } else { %>
+
+            <% notifications.forEach(notification => { %>
+
+                <div class="notification-card <%= notification.IsRead ? 'read' : 'unread' %>">
+
+                    <div class="notification-info">
+
+                        <h3>
+                            <% if (notification.Threshold >= 100) { %>
+                                Budget Limit Reached
+                            <% } else { %>
+                                Budget Warning
+                            <% } %>
+                        </h3>
+
+                        <p>
+                            <% if (notification.Threshold >= 100) { %>
+                                You have reached or exceeded 100% of your monthly budget.
+                            <% } else { %>
+                                You have used at least <%= notification.Threshold %>% of your monthly budget.
+                            <% } %>
+                        </p>
+
+                        <p style="margin-top: 8px;">
+                            Budget period:
+                            <%= notification.BudgetMonth %>/<%= notification.BudgetYear %>
+                        </p>
+
+<p style="margin-top: 5px;">
+    <%= new Date(notification.SentAt).toLocaleString('en-SG', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+    }) %>
+</p>
+
+                        <div class="notification-status">
+                            <%= notification.IsRead ? 'Read' : 'Unread' %>
+                        </div>
+
+                    </div>
+
+                    <% if (!notification.IsRead) { %>
+
+                        <!-- Mark as Read -->
+                        <form method="POST" action="/notifications/<%= notification.NotificationID %>/read">
+
+                            <input
+                                type="hidden"
+                                name="CSRFToken"
+                                value="<%= csrfToken %>"
+                            >
+
+                            <button type="submit" class="read-button">
+                                Mark as Read
+                            </button>
+
+                        </form>
+
+                    <% } else { %>
+
+                        <!-- Mark as Unread -->
+                        <form method="POST" action="/notifications/<%= notification.NotificationID %>/unread">
+
+                            <input
+                                type="hidden"
+                                name="CSRFToken"
+                                value="<%= csrfToken %>"
+                            >
+
+                            <button type="submit" class="read-button">
+                                Mark as Unread
+                            </button>
+
+                        </form>
+
+                    <% } %>
+
+                </div>
+
+            <% }); %>
+
+        <% } %>
+
+    </div>
+</body>
+</html>

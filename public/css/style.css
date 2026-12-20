@@ -867,3 +867,52 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     left: 50%;
     transform: translate(-50%, -50%) rotate(45deg);
 }
+
+.dashboard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    margin-bottom: 30px;
+    min-width: 0;
+}
+
+.notification-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 45px;
+    height: 45px;
+    background: #151522;
+    border: 1px solid #29293A;
+    border-radius: 12px;
+    color: white;
+    text-decoration: none;
+    font-size: 23px;
+    cursor: pointer;
+    transition: 0.2s ease;
+    flex-shrink: 0;
+}
+
+.notification-link:hover {
+    background: #A855F7;
+    border-color: #A855F7;
+}
+
+.notification-badge {
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    background: rgb(255, 102, 0);
+    color: white;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
