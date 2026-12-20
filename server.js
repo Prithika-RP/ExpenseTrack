@@ -6,6 +6,7 @@ const { connectDB, db } = require('./config/db');
 const bcrypt = require('bcrypt');
 const session = require('express-session');
 const { csrfSync } = require('csrf-sync');
+const { sendBudgetAlert } = require('./config/email');
 
 const app = express();
 
@@ -47,19 +48,138 @@ app.use((req, res, next) => {
     next();
 });
 
+// =========================================
+// BUDGET ALERT NOTIFICATION FUNCTION
+// =========================================
+
+async function checkBudgetAlerts(userId) {
+    try {
+        // Retrieve the user's email and current monthly budget
+        const [budgetResult] = await db.execute(
+            `SELECT u.Email, b.MonthlyLimit
+             FROM Users u
+             JOIN Budgets b ON u.UserID = b.UserID
+             WHERE u.UserID = ?
+             AND b.BudgetMonth = MONTH(CURDATE())
+             AND b.BudgetYear = YEAR(CURDATE())`,
+            [userId]
+        );
+
+        // Stop if no budget has been set
+        if (budgetResult.length === 0) {
+            return;
+        }
+
+        const recipientEmail = budgetResult[0].Email;
+        const monthlyBudget = Number(budgetResult[0].MonthlyLimit);
+
+        // Validate the recipient email and budget
+        if (!recipientEmail || !recipientEmail.trim()) {
+            console.error(`No registered email found for User ID ${userId}`);
+            return;
+        }
+
+        if (!Number.isFinite(monthlyBudget) || monthlyBudget <= 0) {
+            return;
+        }
+
+        // Retrieve the user's current monthly expenses
+        const [expenseResult] = await db.execute(
+            `SELECT SUM(Amount) AS MonthlyExpenses
+             FROM Expenses
+             WHERE UserID = ?
+             AND MONTH(ExpenseDate) = MONTH(CURDATE())
+             AND YEAR(ExpenseDate) = YEAR(CURDATE())`,
+            [userId]
+        );
+
+        const monthlyExpenses = Number(
+            expenseResult[0].MonthlyExpenses || 0
+        );
+
+        // Calculate budget usage percentage
+        const percentage = (monthlyExpenses / monthlyBudget) * 100;
+
+        // Check both notification thresholds
+        const thresholds = [80, 100];
+
+        for (const threshold of thresholds) {
+            if (percentage >= threshold) {
+
+                // Record the notification only if it has not been sent
+                const [insertResult] = await db.execute(
+                    `INSERT IGNORE INTO BudgetNotifications
+                     (UserID, BudgetMonth, BudgetYear, Threshold)
+                     VALUES (?, MONTH(CURDATE()), YEAR(CURDATE()), ?)`,
+                    [userId, threshold]
+                );
+
+                // Only send an email for a newly recorded notification
+                if (insertResult.affectedRows > 0) {
+                    try {
+                        await sendBudgetAlert(
+                            recipientEmail,
+                            `ExpenseTrack: ${threshold}% Budget Alert`,
+                            `Hello,
+
+Your monthly spending has reached ${percentage.toFixed(1)}% of your budget.
+
+Monthly Budget: S$${monthlyBudget.toFixed(2)}
+Monthly Expenses: S$${monthlyExpenses.toFixed(2)}
+Remaining Budget: S$${(monthlyBudget - monthlyExpenses).toFixed(2)}
+
+Please review your spending in ExpenseTrack.
+
+Thank you,
+ExpenseTrack Notifications`
+                        );
+
+                        console.log(
+                            `${threshold}% budget alert email sent to ${recipientEmail}`
+                        );
+
+                    } catch (emailError) {
+                        // Remove the record if email delivery fails,
+                        // allowing a later attempt
+                        await db.execute(
+                            `DELETE FROM BudgetNotifications
+                             WHERE UserID = ?
+                             AND BudgetMonth = MONTH(CURDATE())
+                             AND BudgetYear = YEAR(CURDATE())
+                             AND Threshold = ?`,
+                            [userId, threshold]
+                        );
+
+                        console.error(
+                            'Email notification error:',
+                            emailError
+                        );
+                    }
+                }
+            }
+        }
+
+    } catch (err) {
+        console.error('Budget alert check error:', err);
+    }
+}
+
+// =========================================
+// HOME PAGE
+// =========================================
+
 // Display home page
 app.get('/', (req, res) => {
     res.render('home');
 });
 
+// =========================================
+// REGISTRATION
+// =========================================
+
 // Display registration page
 app.get('/register', (req, res) => {
     res.render('register');
-});
-
-// Display login page
-app.get('/login', (req, res) => {
-    res.render('login');
 });
 
 // Handle registration form submission
@@ -100,6 +220,15 @@ app.post('/register', async (req, res) => {
         console.error('Registration error:', err);
         res.status(500).send('Registration failed. Please try again.');
     }
+});
+
+// =========================================
+// LOGIN
+// =========================================
+
+// Display login page
+app.get('/login', (req, res) => {
+    res.render('login');
 });
 
 // Handle login form submission
@@ -152,6 +281,10 @@ app.post('/login', async (req, res) => {
         res.status(500).send('Something went wrong. Please try again.');
     }
 });
+
+// =========================================
+// DASHBOARD
+// =========================================
 
 // Display Dashboard with expense summaries
 app.get('/dashboard', async (req, res) => {
@@ -242,6 +375,10 @@ app.get('/dashboard', async (req, res) => {
     }
 });
 
+// =========================================
+// CATEGORIES
+// =========================================
+
 // Display Categories page
 app.get('/categories', async (req, res) => {
     try {
@@ -274,6 +411,10 @@ app.get('/categories', async (req, res) => {
         res.status(500).send('Failed to load categories page.');
     }
 });
+
+// =========================================
+// MONTHLY BUDGET
+// =========================================
 
 // Display Monthly Budget page
 app.get('/budget', (req, res) => {
@@ -334,6 +475,9 @@ app.post('/budget', async (req, res) => {
             );
         }
 
+        // Check whether the updated budget triggers an alert
+        await checkBudgetAlerts(req.session.userId);
+
         res.redirect('/dashboard');
 
     } catch (err) {
@@ -341,6 +485,10 @@ app.post('/budget', async (req, res) => {
         res.status(500).send('Failed to save budget.');
     }
 });
+
+// =========================================
+// ADD EXPENSE
+// =========================================
 
 // Display Add Expense page
 app.get('/add-expense', (req, res) => {
@@ -383,6 +531,9 @@ app.post('/add-expense', async (req, res) => {
             [req.session.userId, title, Number(amount), category, expenseDate]
         );
 
+        // Check whether a budget alert should be sent
+        await checkBudgetAlerts(req.session.userId);
+
         res.redirect('/transactions');
 
     } catch (err) {
@@ -390,6 +541,10 @@ app.post('/add-expense', async (req, res) => {
         res.status(500).send('Failed to add expense. Please try again.');
     }
 });
+
+// =========================================
+// TRANSACTIONS
+// =========================================
 
 // Display Transactions page
 app.get('/transactions', async (req, res) => {
@@ -417,6 +572,10 @@ app.get('/transactions', async (req, res) => {
         res.status(500).send('Failed to load transactions.');
     }
 });
+
+// =========================================
+// DELETE EXPENSE
+// =========================================
 
 // Delete an expense
 app.post('/delete-expense/:id', async (req, res) => {
@@ -450,6 +609,10 @@ app.post('/delete-expense/:id', async (req, res) => {
         res.status(500).send('Failed to delete expense.');
     }
 });
+
+// =========================================
+// EDIT EXPENSE
+// =========================================
 
 // Display Edit Expense page
 app.get('/edit-expense/:id', async (req, res) => {
@@ -539,6 +702,9 @@ app.post('/edit-expense/:id', async (req, res) => {
             return res.status(404).send('Expense not found.');
         }
 
+        // Check whether an edited expense triggers a budget alert
+        await checkBudgetAlerts(req.session.userId);
+
         res.redirect('/transactions');
 
     } catch (err) {
@@ -546,6 +712,10 @@ app.post('/edit-expense/:id', async (req, res) => {
         res.status(500).send('Failed to update expense.');
     }
 });
+
+// =========================================
+// LOGOUT
+// =========================================
 
 // Logout user
 app.post('/logout', (req, res) => {
@@ -559,7 +729,10 @@ app.post('/logout', (req, res) => {
     });
 });
 
-// Start server
+// =========================================
+// START SERVER
+// =========================================
+
 async function startServer() {
     await connectDB();
 

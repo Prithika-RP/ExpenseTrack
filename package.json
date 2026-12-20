@@ -14,7 +14,8 @@
     "ejs": "^3.1.10",
     "express": "^4.21.2",
     "express-session": "^1.18.1",
-    "mysql2": "^3.27.0"
+    "mysql2": "^3.27.0",
+    "nodemailer": "^10.6.8"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
