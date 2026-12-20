@@ -56,6 +56,23 @@ A personal expense tracking web application built with Node.js, Express, EJS and
 | Database Hosting | Filess.io |
 | Version Control | Git and GitHub |
 
+## Application Screenshots
+
+### Dashboard
+![ExpenseTrack Dashboard](screenshots/dashboard.png)
+
+### Transactions
+![ExpenseTrack Transactions](screenshots/transactions.png)
+
+### Categories
+![ExpenseTrack Categories](screenshots/categories.png)
+
+### Monthly Budget
+![ExpenseTrack Monthly Budget](screenshots/budget.png)
+
+### Notifications
+![ExpenseTrack Notifications](screenshots/notifications.png)
+
 ## Database Structure
 
 ExpenseTrack uses a MySQL relational database with the following main tables:
